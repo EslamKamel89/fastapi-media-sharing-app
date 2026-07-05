@@ -36,6 +36,7 @@ async def init_db():
         statement = text("SELECT 'it works';")
         res = await conn.execute(statement)
         print(res.all())
+        import app.auth.models
         import app.posts.models
 
         await conn.run_sync(Base.metadata.create_all)

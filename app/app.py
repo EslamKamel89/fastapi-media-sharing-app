@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from app.auth.router import router as auth_router
 from app.core.db import dispose_db, init_db
 from app.posts.router import router as posts_router
 
@@ -19,6 +20,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Media Sharing 📢", lifespan=lifespan)
 app.include_router(posts_router)
+app.include_router(auth_router)
 
 
 @app.get("/health")
