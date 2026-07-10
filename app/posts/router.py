@@ -13,7 +13,10 @@ from fastapi import (
 )
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import joinedload
 
+from app.auth.models import User
+from app.auth.users import current_active_user
 from app.core.db import get_session
 from app.core.images import image_kit
 from app.posts.models import Post
@@ -27,6 +30,7 @@ async def upload_file(
     file: UploadFile = File(...),
     caption: str = Form(""),
     session: AsyncSession = Depends(get_session),
+    user: User = Depends(current_active_user),
 ):
     upload = None
     try:
@@ -36,6 +40,7 @@ async def upload_file(
             file_name=file.filename or "",
         )
         post = Post(
+            owner_id=user.id,
             caption=caption,
             url=upload.url,
             file_type=file.content_type,
@@ -67,9 +72,14 @@ async def upload_file(
 
 
 @router.get("/feed", response_model=list[PostRead])
-async def get_feed(session: AsyncSession = Depends(get_session)):
-    stmt = select(Post).order_by(Post.id.desc())
+async def get_feed(
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(current_active_user),
+):
+    stmt = select(Post).order_by(Post.id.desc()).options(joinedload(Post.owner))
     posts = (await session.execute(stmt)).scalars().all()
+    for post in posts:
+        post.is_owner = post.owner_id == user.id  # type: ignore
     return posts
 
 
@@ -77,8 +87,9 @@ async def get_feed(session: AsyncSession = Depends(get_session)):
 async def delete_post(
     post_id: int = Path(ge=1),
     session: AsyncSession = Depends(get_session),
+    user: User = Depends(current_active_user),
 ):
-    stmt = select(Post).where(Post.id == post_id)
+    stmt = select(Post).where(Post.id == post_id, Post.owner_id == user.id)
     post = (await session.execute(stmt)).scalar_one_or_none()
     if not post:
         raise HTTPException(
